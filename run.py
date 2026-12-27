@@ -1,6 +1,7 @@
 """1回起動すれば、その日の 15:45 まで20分おきに記録し続ける。"""
 import csv
 import datetime as dt
+import os
 import subprocess
 import sys
 import time
@@ -30,7 +31,7 @@ def save():
     if not git("diff", "--cached", "--quiet"):
         git("commit", "-qm", "待ち時間を記録")
     for _ in range(3):
-        if git("pull", "-q", "--rebase") and git("push", "-q"):
+        if git("pull", "-q", "--rebase", "--autostash") and git("push", "-q"):
             return
         time.sleep(5)
     print("保存(push)に失敗。次の記録のときにもう一度送ります。", flush=True)
@@ -55,6 +56,12 @@ def sample():
     return ok
 
 
+def hand_over():
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if repo and subprocess.run(["gh", "workflow", "run", "sawayaka.yml", "-R", repo]).returncode == 0:
+        print("続きの記録を起動しました。")
+
+
 def main():
     start = now()
     if start.date() > forecast.TARGET:
@@ -66,6 +73,9 @@ def main():
         print("今日の記録時間は終わっています。")
         return
     limit = min(end, start + MAX_RUN)
+    if limit <= begin:
+        print("早すぎる起動なので、次の起動に任せます。")
+        return
     if start < begin:
         print(f"{BEGIN:%H:%M} まで待ちます。", flush=True)
         time.sleep((begin - start).total_seconds())
@@ -79,6 +89,8 @@ def main():
             break
         nxt = tick + dt.timedelta(seconds=STEP)
         if nxt >= limit:
+            if nxt < end:      # 上限時間で切れるときは、続きを自分で起動する
+                hand_over()
             break
         time.sleep(max(0, (nxt - now()).total_seconds()))
     if not good:
