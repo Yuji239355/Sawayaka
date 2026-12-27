@@ -22,7 +22,8 @@ OPEN = 10 * 60 + 30            # 開店 10:30。開店前の発券は開店か�
 SEAT_FROM, SEAT_TO = 12 * 60, 14 * 60 + 15   # 着席したい時間帯(15時までに食べ終える)
 SEAT_LIMIT = 14 * 60 + 45      # 混雑が上振れしても超えたくない着席時刻
 C = 15.0
-SLOTS = list(range(9 * 60 + 30, 14 * 60 + 1, 30))
+SLOTS = list(range(9 * 60 + 30, 14 * 60 + 1, 30))       # 予測を出す発券時刻
+FIT_SLOTS = list(range(9 * 60 + 30, 15 * 60 + 31, 30))  # 学習に使う記録時刻
 
 # 土日祝の昼・夕の平均待ち(分)。
 # 実測平均(2025年1-7月, charihoi.com): 豊田 磐田 和合 篠ケ瀬 白羽 有玉 富塚
@@ -74,7 +75,7 @@ def load():
                 if t.date() >= TARGET:
                     continue
                 s = round((t.hour * 60 + t.minute) / 30) * 30
-                if s in SLOTS:
+                if s in FIT_SLOTS:
                     cell[(t.date(), r["store"], s)].append(float(r["wait_min"]))
     return {k: math.log(stt.median(v) + C) for k, v in cell.items()}
 
@@ -82,7 +83,7 @@ def load():
 def fit(obs):
     base = stt.mean(math.log(v + C) for v in PRIOR.values())
     s0 = {k: math.log(v + C) - base for k, v in PRIOR.items()}
-    t0 = {s: math.log(slot_ratio(s)) for s in SLOTS}
+    t0 = {s: math.log(slot_ratio(s)) for s in FIT_SLOTS}
     S, T, X, L = dict(s0), dict(t0), defaultdict(float), {}
     days = sorted({k[0] for k in obs})
 
