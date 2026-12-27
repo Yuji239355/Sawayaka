@@ -3,12 +3,15 @@ name: sawayaka-wait
 on:
   workflow_dispatch:
   schedule:
-    # 日本時間 9:07〜15:47 の20分おき。12/25〜1/10 だけ動く
-    - cron: "7,27,47 0-6 25-31 12 *"
-    - cron: "7,27,47 0-6 1-10 1 *"
+    # GitHubの起動は数時間遅れるため、前夜から多めに起動機会を置く(日本時間 22:13〜14:43)
+    - cron: "13,43 13-23 24-31 12 *"
+    - cron: "13,43 0-5 25-31 12 *"
+    - cron: "13,43 13-23 1-9 1 *"
+    - cron: "13,43 0-5 1-10 1 *"
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: sawayaka-wait
@@ -16,29 +19,19 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -q playwright
-      - name: 待ち時間を記録
+      - name: 記録と予測
         env:
           BROWSER_CHANNEL: chrome
-        run: python collect.py
-      - name: 予測を更新
-        env:
+          GH_TOKEN: ${{ github.token }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-        run: python forecast.py
-      - name: 保存
-        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A data
-          if [ -f FORECAST.md ]; then git add FORECAST.md; fi
-          git diff --cached --quiet && exit 0
-          git commit -qm "待ち時間を記録"
-          git pull -q --rebase
-          git push -q
+          python -u run.py
